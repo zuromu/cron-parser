@@ -364,6 +364,46 @@ describe('CronFieldCollection', () => {
       expect(february.dayOfMonth.values).toHaveLength(29);
     });
 
+    test.each(['*', '?'])('should expand a supplied %s day-of-month wildcard to the destination month', (wildcard) => {
+      const march = CronExpressionParser.parse('0 8 1 3 *').fields;
+      const february = CronExpressionParser.parse(`0 8 ${wildcard} 2 *`).fields;
+      const modified = CronFieldCollection.from(march, { dayOfMonth: february.dayOfMonth });
+      const schedule = CronExpression.fieldsToExpression(modified, {
+        currentDate: '2026-03-29T00:00:00Z',
+        tz: 'UTC',
+      });
+
+      expect(modified.dayOfMonth.isWildcard).toBe(true);
+      expect(modified.dayOfMonth.values).toHaveLength(31);
+      expect(modified.stringify()).toBe(`0 8 ${wildcard} 3 *`);
+      expect(february.dayOfMonth.values).toHaveLength(29);
+      expect(schedule.next().toISOString()).toBe('2026-03-29T08:00:00.000Z');
+      expect(schedule.next().toISOString()).toBe('2026-03-30T08:00:00.000Z');
+      expect(schedule.next().toISOString()).toBe('2026-03-31T08:00:00.000Z');
+    });
+
+    test('should expand a supplied wildcard days field when the month is also overridden', () => {
+      const january = CronExpressionParser.parse('0 8 1 1 *').fields;
+      const february = CronExpressionParser.parse('0 8 * 2 *').fields;
+      const modified = CronFieldCollection.from(january, {
+        month: [3],
+        dayOfMonth: february.dayOfMonth,
+      });
+
+      expect(modified.stringify()).toBe('0 8 * 3 *');
+      expect(modified.dayOfMonth.values).toHaveLength(31);
+    });
+
+    test('should keep an explicit day range from a supplied CronField', () => {
+      const march = CronExpressionParser.parse('0 8 1 3 *').fields;
+      const february = CronExpressionParser.parse('0 8 1-29 2 *').fields;
+      const modified = CronFieldCollection.from(march, { dayOfMonth: february.dayOfMonth });
+
+      expect(modified.stringify()).toBe('0 8 1-29 3 *');
+      expect(modified.dayOfMonth.isWildcard).toBe(false);
+      expect(modified.dayOfMonth.values).toHaveLength(29);
+    });
+
     test('should limit wildcard days to the new month unless days are supplied', () => {
       const march = CronExpressionParser.parse('0 0 * 3 *').fields;
       const month = new CronMonth([2]);
